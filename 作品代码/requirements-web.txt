@@ -1,0 +1,4 @@
+# 静态 index.html + 真实数据 API（serve_static_app.py）
+-r requirements.txt
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0

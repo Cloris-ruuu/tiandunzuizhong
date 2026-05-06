@@ -1,0 +1,10 @@
+streamlit>=1.30.0
+plotly>=5.18.0
+pandas>=2.0.0
+numpy>=1.24.0
+akshare>=1.10.0
+networkx>=3.0.0
+requests>=2.30.0
+tqdm>=4.66.0
+tushare>=1.4.0
+# FinBERT：pip install transformers torch；国内默认使用 HF 镜像（见 modules/finbert_sentiment.py），官方源可设 TIANDUN_OFFICIAL_HF=1

@@ -1,0 +1,9 @@
+本文件夹内容 = 建议提交到 GitHub 的完整工程（不含 .venv、密钥等）。
+
+用法：
+1. 在 GitHub 新建空仓库后，把本文件夹「里面的全部内容」上传到仓库根目录
+   （根目录下要有 app.py、modules 文件夹、.streamlit 文件夹等；不要多一层 github-upload-bundle）。
+2. 或用 Git：在克隆下来的仓库根目录里，把这里面的文件复制覆盖进去再 push。
+3. 上传后请删除本说明文件（可选）。
+
+勿提交：.env、.venv、__pycache__。TuShare 请在 GitHub/Render 配置环境变量 TIANDUN_TUSHARE_TOKEN。

@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>天盾 · 多模态智能投资风控引擎</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0A0B0E;
+            --card-bg: rgba(15, 20, 30, 0.6);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-main: #FFFFFF;
+            --text-secondary: #9CA3AF;
+            --brand-gradient: linear-gradient(135deg, #A855F7, #3B82F6);
+            --brand-color: #8B5CF6;
+            --danger: #EF4444;
+            --warning: #F59E0B;
+            --success: #10B981;
+            --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            overflow-x: hidden;
+            line-height: 1.5;
+        }
+
+        /* 动态背景 */
+        #bg-canvas {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: -1; pointer-events: none;
+        }
+
+        /* 玻璃态卡片 */
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--card-border);
+            border-radius: 24px; padding: 24px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .glass-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255,255,255,0.1);
+        }
+
+        .container { max-width: 1440px; margin: 0 auto; padding: 0 24px; }
+
+        /* 导航栏 */
+        .navbar {
+            display: flex; justify-content: space-between; align-items: center;
+            height: 72px; border-bottom: 1px solid var(--card-border);
+            background: rgba(10, 11, 14, 0.8); backdrop-filter: blur(8px);
+            position: sticky; top: 0; z-index: 100;
+        }
+        .nav-left {
+            display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700;
+            background: var(--brand-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .nav-center { display: flex; gap: 32px; }
+        .nav-link {
+            color: var(--text-secondary); text-decoration: none; font-weight: 500;
+            transition: color 0.2s; cursor: pointer;
+        }
+        .nav-link:hover, .nav-link.active { color: var(--text-main); }
+        .nav-right { display: flex; align-items: center; gap: 16px; position: relative; }
+
+        .search-input {
+            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--card-border);
+            border-radius: 20px; padding: 8px 16px; color: var(--text-main);
+            width: 240px; outline: none; transition: border-color 0.2s, width 0.3s;
+        }
+        .search-input:focus { border-color: var(--brand-color); width: 280px; }
+        .search-results {
+            position: absolute; top: 100%; left: 0; right: 0;
+            background: var(--card-bg); backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border); border-radius: 12px;
+            margin-top: 8px; display: none; flex-direction: column; overflow: hidden; z-index: 101;
+        }
+        .search-result-item { padding: 12px 16px; cursor: pointer; transition: background 0.2s; }
+        .search-result-item:hover { background: rgba(255, 255, 255, 0.1); }
+
+        /* 视图切换 */
+        .view-section { display: none; animation: fadeIn 0.4s ease; padding-top: 32px; padding-bottom: 64px; }
+        .view-section.active { display: block; }
+
+        /* Hero */
+        .hero { padding: 48px 0; text-align: center; }
+        .hero h1 { font-size: 48px; font-weight: 800; margin-bottom: 16px; background: var(--brand-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .hero p { font-size: 18px; color: var(--text-secondary); margin-bottom: 32px; }
+        .hot-sectors { display: flex; justify-content: center; gap: 12px; margin-bottom: 32px; flex-wrap: wrap; }
+        .sector-btn {
+            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--card-border);
+            border-radius: 20px; padding: 8px 20px; color: var(--text-secondary);
+            cursor: pointer; transition: all 0.2s; font-size: 14px;
+        }
+        .sector-btn:hover { background: rgba(255, 255, 255, 0.1); color: var(--text-main); border-color: var(--brand-color); }
+        .btn { padding: 12px 28px; border-radius: 24px; font-weight: 600; cursor: pointer; border: none; transition: transform 0.2s, box-shadow 0.2s; }
+        .btn-primary { background: var(--brand-gradient); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(168, 85, 247, 0.4); }
+        .btn-secondary { background: transparent; border: 1px solid var(--card-border); color: var(--text-main); }
+        .btn-secondary:hover { background: rgba(255, 255, 255, 0.05); }
+
+        /* 指标卡片 */
+        .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; margin-bottom: 32px; }
+        .metric-card { display: flex; flex-direction: column; gap: 8px; }
+        .metric-title { font-size: 14px; color: var(--text-secondary); }
+        .metric-value { font-family: var(--font-mono); font-size: 32px; font-weight: 700; }
+        .metric-sub { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 4px; }
+
+        /* 预警 */
+        .alerts-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .alerts-list { display: flex; flex-direction: column; gap: 12px; }
+        .alert-item {
+            display: flex; align-items: center; justify-content: space-between;
+            background: rgba(255, 255, 255, 0.03); border-left: 4px solid var(--warning);
+            padding: 12px 16px; border-radius: 0 8px 8px 0;
+        }
+        .alert-item.red { border-left-color: var(--danger); }
+        .alert-badge { font-size: 12px; padding: 2px 8px; border-radius: 12px; background: rgba(245, 158, 11, 0.2); color: var(--warning); margin-right: 12px; }
+        .alert-item.red .alert-badge { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+
+        /* 表格 */
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th, td { padding: 16px; border-bottom: 1px solid var(--card-border); }
+        th { color: var(--text-secondary); font-weight: 500; font-size: 14px; }
+        td { font-size: 15px; }
+        .font-mono { font-family: var(--font-mono); }
+        .text-green { color: var(--success); }
+        .text-red { color: var(--danger); }
+        .tag { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.1); }
+        .tag.real { background: rgba(59, 130, 246, 0.2); color: #60A5FA; }
+        .action-link { color: var(--brand-color); cursor: pointer; text-decoration: none; margin-right: 12px; font-size: 14px; }
+        .action-link:hover { text-decoration: underline; }
+
+        /* 深度分析 */
+        .analysis-layout { display: grid; grid-template-columns: 1fr; gap: 24px; }
+        @media (min-width: 1024px) { .analysis-layout { grid-template-columns: 3fr 1fr; } }
+        .chart-container { height: 300px; width: 100%; }
+
+        /* Tabs */
+        .tabs-header { display: flex; gap: 8px; border-bottom: 1px solid var(--card-border); margin-bottom: 24px; overflow-x: auto; padding-bottom: 8px; }
+        .tab-btn { background: transparent; border: none; color: var(--text-secondary); padding: 8px 16px; font-size: 15px; cursor: pointer; border-radius: 8px; white-space: nowrap; transition: all 0.2s; }
+        .tab-btn:hover { background: rgba(255,255,255,0.05); color: var(--text-main); }
+        .tab-btn.active { background: rgba(168, 85, 247, 0.15); color: #C084FC; font-weight: 600; }
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+        .sub-metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .sub-metric { background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.05); }
+        
+        /* 解释说明文本块 */
+        .explanation-box {
+            font-size: 13px;
+            color: var(--text-secondary);
+            background: rgba(0,0,0,0.2);
+            padding: 16px;
+            border-radius: 12px;
+            margin-top: 16px;
+            line-height: 1.6;
+            border-left: 3px solid var(--brand-color);
+        }
+
+        /* 模态框 */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal { background: var(--bg-color); border: 1px solid var(--card-border); border-radius: 16px; padding: 24px; width: 400px; max-width: 90vw; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary); }
+        .form-group input, .form-group select { width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 1px solid var(--card-border); border-radius: 8px; color: white; outline: none; }
+        .form-group input:focus, .form-group select:focus { border-color: var(--brand-color); }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        footer { text-align: center; padding: 32px 0; color: var(--text-secondary); font-size: 13px; border-top: 1px solid var(--card-border); margin-top: 48px; }
+        
+        /* 市场与实验室特有 */
+        .market-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-bottom: 32px; }
+        @media (max-width: 1024px) { .market-grid { grid-template-columns: 1fr; } }
+        .lab-panel { display: grid; grid-template-columns: 1fr 2fr; gap: 24px; }
+        @media (max-width: 1024px) { .lab-panel { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <canvas id="bg-canvas"></canvas>
+
+    <nav class="navbar container">
+        <div class="nav-left">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#shield-grad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <defs>
+                    <linearGradient id="shield-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#A855F7" />
+                        <stop offset="100%" stop-color="#3B82F6" />
+                    </linearGradient>
+                </defs>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            天盾
+        </div>
+        <div class="nav-center">
+            <a class="nav-link active" onclick="app.switchView('view-home')">首页</a>
+            <a class="nav-link" onclick="app.switchView('view-market')">市场</a>
+            <a class="nav-link" onclick="app.switchView('view-watchlist')">自选</a>
+            <a class="nav-link" onclick="app.switchView('view-lab')">风控实验室</a>
+        </div>
+        <div class="nav-right">
+            <input type="text" class="search-input" id="searchInput" placeholder="搜索股票代码/名称...">
+            <div class="search-results" id="searchResults"></div>
+            <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--card-border); display: flex; align-items: center; justify-content: center; font-size: 14px;">U</div>
+        </div>
+    </nav>
+
+    <div id="realDataBanner" style="display:none;text-align:center;padding:10px 16px;font-size:13px;color:#a7f3d0;background:rgba(16,185,129,0.12);border-bottom:1px solid rgba(16,185,129,0.25);">
+        真实数据模式：页面由 <code style="color:#6ee7b7;">serve_static_app.py</code> 提供，数据来自 AkShare/TuShare 等与 Streamlit 相同的拉取逻辑（非 file:// 打开）。
+    </div>
+
+    <!-- ================= 视图：首页 ================= -->
+    <div id="view-home" class="view-section container active">
+        <section class="hero">
+            <h1>天盾 · 多模态智能投资风控引擎</h1>
+            <p>融合财务、ESG、供应链、舆情、量化与宏观，实时守护您的每一笔投资</p>
+            <div class="hot-sectors">
+                <button class="sector-btn" onclick="app.addAndAnalyze('688981')">芯片制造 (中芯国际)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('601318')">保险 (中国平安)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('300750')">新能源 (宁德时代)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('600519')">白酒 (贵州茅台)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('600036')">银行 (招商银行)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('601012')">光伏 (隆基绿能)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('603259')">医药 (药明康德)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('601899')">有色金属 (紫金矿业)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('600900')">电力 (长江电力)</button>
+                <button class="sector-btn" onclick="app.addAndAnalyze('002475')">消费电子 (立讯精密)</button>
+            </div>
+            <div class="hero-actions">
+                <button class="btn btn-primary" onclick="app.switchView('view-watchlist')">管理自选组合</button>
+                <button class="btn btn-secondary" onclick="app.switchView('view-market')">查看市场全景</button>
+            </div>
+        </section>
+
+        <section class="metrics-grid">
+            <div class="glass-card metric-card">
+                <div class="metric-title">关注组合总市值</div>
+                <div class="metric-value" id="totalMv">¥ 0.00</div>
+                <div class="metric-sub">基于真实持仓计算</div>
+            </div>
+            <div class="glass-card metric-card">
+                <div class="metric-title">市值加权综合风险分</div>
+                <div class="metric-value" id="weightedRisk" style="color: var(--warning)">0.0</div>
+                <div class="metric-sub">0-100，越高越需留意</div>
+            </div>
+            <div class="glass-card metric-card">
+                <div class="metric-title">组合夏普比率</div>
+                <div class="metric-value" id="portSharpe">0.00</div>
+                <div class="metric-sub">无风险利率按 2% 计</div>
+            </div>
+            <div class="glass-card metric-card">
+                <div class="metric-title">组合 Beta (沪深300)</div>
+                <div class="metric-value" id="portBeta">0.00</div>
+                <div class="metric-sub">衡量相对大盘波动</div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ================= 视图：市场 ================= -->
+    <div id="view-market" class="view-section container">
+        <h2 style="font-size: 24px; margin-bottom: 24px;">市场全景概览</h2>
+        
+        <section class="metrics-grid">
+            <div class="glass-card metric-card">
+                <div class="metric-title">沪深两市总成交额</div>
+                <div class="metric-value text-red">8,452 亿</div>
+                <div class="metric-sub">较昨日缩量 120 亿</div>
+            </div>
+            <div class="glass-card metric-card">
+                <div class="metric-title">上涨 / 下跌家数</div>
+                <div class="metric-value"><span class="text-red">3120</span> / <span class="text-green">1840</span></div>
+                <div class="metric-sub">市场情绪偏暖</div>
+            </div>
+            <div class="glass-card metric-card">
+                <div class="metric-title">北向资金净流入</div>
+                <div class="metric-value text-red">+ 45.2 亿</div>
+                <div class="metric-sub">连续 3 日净买入</div>
+            </div>
+            <div class="glass-card metric-card">
+                <div class="metric-title">市场整体风险水位</div>
+                <div class="metric-value" style="color: var(--warning)">42.5</div>
+                <div class="metric-sub">处于历史中等偏低位置</div>
+            </div>
+        </section>
+
+        <div class="market-grid">
+            <div class="glass-card">
+                <h3 style="margin-bottom: 16px;">大盘价格走势 (沪深300)</h3>
+                <div id="marketIndexChart" class="chart-container" style="height: 350px;"></div>
+            </div>
+            <div class="glass-card">
+                <h3 style="margin-bottom: 16px;">热门板块涨跌幅</h3>
+                <div id="marketSectorChart" class="chart-container" style="height: 350px;"></div>
+            </div>
+        </div>
+
+        <section class="alerts-container glass-card">
+            <div class="alerts-header">
+                <h3 style="font-size: 18px;">全市场风险预警</h3>
+            </div>
+            <div class="alerts-list">
+                <div class="alert-item red"><div class="alert-content"><span class="alert-badge">宏观</span><span>美联储超预期加息言论，离岸人民币汇率波动加剧。</span></div></div>
+                <div class="alert-item yellow"><div class="alert-content"><span class="alert-badge">板块</span><span>新能源汽车产业链上游材料价格持续异动。</span></div></div>
+                <div class="alert-item yellow"><div class="alert-content"><span class="alert-badge">资金</span><span>半导体板块主力资金出现小幅流出迹象。</span></div></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ================= 视图：自选 ================= -->
+    <div id="view-watchlist" class="view-section container">
+        <section class="portfolio-section glass-card">
+            <div class="section-header">
+                <h2 style="font-size: 20px;">我的自选组合</h2>
+                <div style="display: flex; gap: 12px;">
+                    <button class="btn btn-secondary" style="padding: 6px 16px;" onclick="app.refreshData()">刷新行情</button>
+                    <button class="btn btn-primary" style="padding: 6px 16px;" onclick="app.showAddHoldingModal()">添加自选/持仓</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table id="portfolioTable">
+                    <thead>
+                        <tr>
+                            <th>股票名称/代码</th>
+                            <th>状态</th>
+                            <th>当前价</th>
+                            <th>市值</th>
+                            <th>涨跌幅</th>
+                            <th>浮动盈亏</th>
+                            <th>综合风险分</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody><!-- 动态生成 --></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="analysis-section" id="analysisSection" style="display: none;">
+            <h2 style="font-size: 24px; margin-bottom: 24px;">深度分析：<span id="currentStockName" style="color: #C084FC;">-</span></h2>
+            <div class="analysis-layout">
+                <div class="glass-card">
+                    <div class="tabs-header" id="tabsHeader">
+                        <button class="tab-btn active" data-target="tab-fin">财务风险</button>
+                        <button class="tab-btn" data-target="tab-esg">ESG风险</button>
+                        <button class="tab-btn" data-target="tab-supply">供应链风险</button>
+                        <button class="tab-btn" data-target="tab-sent">舆情情绪</button>
+                        <button class="tab-btn" data-target="tab-macro">宏观与环境</button>
+                        <button class="tab-btn" data-target="tab-quant">量化风险</button>
+                    </div>
+                    <!-- 财务 Tab -->
+                    <div class="tab-content active" id="tab-fin">
+                        <h3 style="margin-bottom: 16px; display: flex; justify-content: space-between;">
+                            <span>财务风险得分</span><span class="font-mono" id="finScore">0.0</span>
+                        </h3>
+                        <div class="sub-metrics-grid">
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">市盈率 (PE)</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="finPe">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">市净率 (PB)</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="finPb">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">ROE</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="finRoe">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">营收增长率</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="finRev">-</div></div>
+                        </div>
+                        <div class="explanation-box">
+                            <strong>分析逻辑：</strong>结合最新财报与估值水平计算。若 PE/PB 处于历史高位、盈利能力（ROE）下滑或营收出现负增长，财务风险得分将显著上升。该维度旨在揭示基本面与当前估值的匹配程度。
+                        </div>
+                    </div>
+                    <!-- ESG Tab -->
+                    <div class="tab-content" id="tab-esg">
+                        <h3 style="margin-bottom: 16px; display: flex; justify-content: space-between;">
+                            <span>ESG风险得分</span><span class="font-mono" id="esgScore">0.0</span>
+                        </h3>
+                        <div style="background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px; margin-bottom: 16px;">
+                            <h4 style="font-size: 15px; margin-bottom: 8px;">华证 ESG 评级摘要</h4>
+                            <p style="font-size: 14px; color: var(--text-secondary);" id="esgSummary">加载中...</p>
+                        </div>
+                        <ul style="font-size: 14px; color: var(--text-secondary); padding-left: 20px; line-height: 1.8;" id="esgEvents"></ul>
+                        <div class="explanation-box">
+                            <strong>分析逻辑：</strong>评分结合公开的 ESG 评级（如华证）与近期新闻事件。从环境（E）、社会责任（S）、公司治理（G）多维度考量。若近期出现环保处罚、劳工纠纷、高管违规等负面新闻，得分将实时上调。
+                        </div>
+                    </div>
+                    <!-- 供应链 Tab -->
+                    <div class="tab-content" id="tab-supply">
+                        <h3 style="margin-bottom: 16px; display: flex; justify-content: space-between;">
+                            <span>供应链风险得分</span><span class="font-mono" id="supplyScore">0.0</span>
+                        </h3>
+                        <div id="supplyChart" class="chart-container" style="height: 350px; background: rgba(0,0,0,0.2); border-radius: 12px;"></div>
+                        <div class="explanation-box">
+                            <strong>分析逻辑：</strong>在缺少完整上下游合同数据时，系统按行业公开产业链角色展示上下游节点。图中节点大小由「关联强度」与「对标的股价的波动传导」共同决定，数值为模型化示意而非实时回归结果，帮助直观理解产业链位置与传导直觉。
+                        </div>
+                    </div>
+                    <!-- 舆情 Tab -->
+                    <div class="tab-content" id="tab-sent">
+                        <h3 style="margin-bottom: 16px; display: flex; justify-content: space-between;">
+                            <span>舆情情绪风险得分</span><span class="font-mono" id="sentScore">0.0</span>
+                        </h3>
+                        <div id="sentChart" class="chart-container" style="background: rgba(0,0,0,0.2); border-radius: 12px; margin-bottom: 16px; height:250px;"></div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.2); padding: 16px; border-radius: 12px;">
+                            <div>
+                                <h4 style="font-size: 15px; margin-bottom: 4px;">电话会录音情绪分析</h4>
+                                <p style="font-size: 13px; color: var(--text-secondary);">提取声学特征与转写文本，综合判断管理层语气。</p>
+                            </div>
+                            <button class="btn btn-secondary" style="padding: 6px 16px; font-size: 13px;" onclick="alert('演示环境，暂不提供真实文件上传。')">上传音频</button>
+                        </div>
+                        <div class="explanation-box">
+                            <strong>分析逻辑：</strong>分为两条线：新闻侧用公开财经新闻标题画出情感随时间的变化（包含传统关键词法与 FinBERT 财经预训练模型）；电话会侧则通过上传录音提取声学特征与转写文本综合判断。得分越高表示近期负面情绪越浓。
+                        </div>
+                    </div>
+                    <!-- 宏观 Tab -->
+                    <div class="tab-content" id="tab-macro">
+                        <h3 style="margin-bottom: 16px; display: flex; justify-content: space-between;">
+                            <span>环境综合风险得分</span><span class="font-mono" id="macroScore">0.0</span>
+                        </h3>
+                        <div class="sub-metrics-grid">
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">公司合规/经营压力</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="macComp">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">地缘与国际传导</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="macGeo">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">宏观与政策利率</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="macPol">-</div></div>
+                        </div>
+                        <div id="radarChart" class="chart-container" style="background: rgba(0,0,0,0.2); border-radius: 12px; height: 300px;"></div>
+                        <div class="explanation-box">
+                            <strong>分析逻辑：</strong>公司层面依据新闻中经营合规表述；地缘与宏观层面结合全球财经快讯与日历，并先判断各类话题与该股行业的关联程度，只对关联度较高的内容赋予更高权重，避免无关国际花边新闻干扰判断。
+                        </div>
+                    </div>
+                    <!-- 量化 Tab -->
+                    <div class="tab-content" id="tab-quant">
+                        <h3 style="margin-bottom: 16px; display: flex; justify-content: space-between;">
+                            <span>量化特征风险得分</span><span class="font-mono" id="quantScore">0.0</span>
+                        </h3>
+                        <div class="sub-metrics-grid">
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">年化波动率</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="qVol">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">最大回撤</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="qDd">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">夏普比率</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="qSharpe">-</div></div>
+                            <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">Beta</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="qBeta">-</div></div>
+                        </div>
+                        <div id="quantBarChart" class="chart-container" style="background: rgba(0,0,0,0.2); border-radius: 12px; height: 250px;"></div>
+                        <div class="explanation-box">
+                            <strong>分析逻辑：</strong>主要从价格波动的剧烈程度、历史回撤、与市场整体波动的联动程度（Beta）等角度综合评估。同时参考估值在历史区间中的相对位置，判断当前价格是否处于相对极端区域。
+                        </div>
+                    </div>
+                </div>
+                <!-- 右侧趋势 -->
+                <div class="glass-card" style="display: flex; flex-direction: column;">
+                    <h3 style="font-size: 16px; margin-bottom: 16px;">综合风险趋势 (近30天)</h3>
+                    <div id="trendChart" class="chart-container" style="flex-grow: 1; min-height: 250px;"></div>
+                    <div style="margin-top: 16px; padding: 16px; background: rgba(0,0,0,0.2); border-radius: 12px; font-size: 13px; color: var(--text-secondary);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span>当前综合风险：</span>
+                            <strong id="sideCompRisk" style="color: white; font-size: 24px; font-family: var(--font-mono);">0.0</strong>
+                        </div>
+                        <div style="line-height: 1.6; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 8px;">
+                            <strong>如何理解：</strong>综合风险将左侧六个维度（财务、ESG、供应链、舆情、量化、宏观）合并为一条总分，便于横向比较。<br><br>
+                            分数越高表示需要留意的负面因素越多，但并不等同于必然亏损或下跌。
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI 综合诊断报告 -->
+            <div class="glass-card" style="margin-top: 24px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h3 style="font-size: 18px; display: flex; align-items: center; gap: 8px;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--brand-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2a10 10 0 1 0 10 10H12V2z"></path>
+                            <path d="M12 12 2.1 7.1"></path>
+                            <path d="m12 12 7.1 7.1"></path>
+                        </svg>
+                        AI 智能综合诊断报告
+                    </h3>
+                    <div style="display: flex; gap: 12px;">
+                        <button class="btn btn-secondary" style="padding: 6px 16px; font-size: 13px;" onclick="app.generateAIReport()">重新生成</button>
+                        <button class="btn btn-primary" style="padding: 6px 16px; font-size: 13px; display: flex; align-items: center; gap: 6px;" onclick="app.downloadReportTxt()">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            下载 TXT（纯文字+表格）
+                        </button>
+                        <button class="btn btn-secondary" style="padding: 6px 16px; font-size: 13px;" onclick="app.printReport()" title="在打印对话框中选择「存储为 PDF」可得文字型 PDF">打印 / 另存 PDF</button>
+                    </div>
+                </div>
+                <div id="aiReportContent" style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; font-size: 14px; line-height: 1.8; color: var(--text-secondary);">
+                    <div style="display: flex; align-items: center; gap: 12px; color: var(--brand-color);">
+                        <span class="loading-spinner" style="display: inline-block; width: 16px; height: 16px; border: 2px solid var(--brand-color); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite;"></span>
+                        正在调用大语言模型生成综合诊断...
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ================= 视图：风控实验室 ================= -->
+    <div id="view-lab" class="view-section container">
+        <h2 style="font-size: 24px; margin-bottom: 24px;">风控实验室：投资模拟与压力测试</h2>
+        <div class="lab-panel">
+            <div class="glass-card">
+                <h3 style="margin-bottom: 20px; font-size: 18px;">模拟参数设置</h3>
+                <div class="form-group">
+                    <label>选择标的</label>
+                    <select id="labStockSelect">
+                        <option value="600519">贵州茅台 (600519)</option>
+                        <option value="300750">宁德时代 (300750)</option>
+                        <option value="688981">中芯国际 (688981)</option>
+                        <option value="000858">五粮液 (000858)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>模拟投资金额 (元)</label>
+                    <input type="number" id="labAmount" value="100000">
+                </div>
+                <div class="form-group">
+                    <label>观察周期</label>
+                    <select id="labPeriod">
+                        <option value="30">未来 30 天 (蒙特卡洛模拟)</option>
+                        <option value="90">未来 90 天 (蒙特卡洛模拟)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>压力情景注入</label>
+                    <select id="labStress">
+                        <option value="none">无额外压力 (平稳市)</option>
+                        <option value="crash">系统性回撤 (大盘暴跌)</option>
+                        <option value="boom">流动性泛滥 (大盘暴涨)</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary" style="width: 100%; margin-top: 12px;" onclick="app.runLabSimulation()">开始模拟回测</button>
+            </div>
+            
+            <div class="glass-card" style="display: flex; flex-direction: column;">
+                <h3 style="margin-bottom: 16px; font-size: 18px;">模拟结果：价格与盈亏走势</h3>
+                <div class="sub-metrics-grid" style="margin-bottom: 16px;">
+                    <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">期末总资产</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="labFinalAsset">-</div></div>
+                    <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">模拟盈亏</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="labPnL">-</div></div>
+                    <div class="sub-metric"><div style="font-size: 12px; color: var(--text-secondary);">区间最大回撤</div><div class="font-mono" style="font-size: 20px; margin-top: 4px;" id="labMaxDd">-</div></div>
+                </div>
+                <div id="labChart" class="chart-container" style="flex-grow: 1; min-height: 300px; background: rgba(0,0,0,0.2); border-radius: 12px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <div class="container">
+            <p>天盾 · 多模态智能投资风控引擎 &copy; 2026</p>
+            <p style="margin-top: 8px; opacity: 0.6;">本系统仅作为投资研究辅助工具，不构成投资建议。数据均为模拟演示，不保证实时准确性。</p>
+        </div>
+    </footer>
+
+    <!-- 添加持仓模态框 -->
+    <div class="modal-overlay" id="holdingModal">
+        <div class="modal">
+            <h3>添加自选 / 记录持仓</h3>
+            <div class="form-group">
+                <label>股票代码</label>
+                <input type="text" id="holdCode" placeholder="如: 600519">
+            </div>
+            <div class="form-group">
+                <label>持股数量 (填 0 为仅关注)</label>
+                <input type="number" id="holdShares" value="100">
+            </div>
+            <div class="form-group">
+                <label>成本价 (元)</label>
+                <input type="number" id="holdCost" value="0">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="document.getElementById('holdingModal').style.display='none'">取消</button>
+                <button class="btn btn-primary" onclick="app.saveHolding()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 核心逻辑脚本 -->
+    <script>
+        // ---------------- 1. 动态背景 Canvas ----------------
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, pillars = [];
+        function resize() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize); resize();
+        class Pillar {
+            constructor() { this.reset(); this.y = Math.random() * height; }
+            reset() { this.x = Math.random() * width; this.y = height + Math.random() * 200; this.width = Math.random() * 60 + 20; this.speed = Math.random() * 0.5 + 0.2; this.opacity = Math.random() * 0.05 + 0.01; this.isPurple = Math.random() > 0.5; }
+            draw() {
+                this.y -= this.speed; if (this.y < -height) this.reset();
+                const grad = ctx.createLinearGradient(0, this.y, 0, this.y + height/2);
+                grad.addColorStop(0, this.isPurple ? `rgba(168, 85, 247, 0)` : `rgba(59, 130, 246, 0)`);
+                grad.addColorStop(1, this.isPurple ? `rgba(168, 85, 247, ${this.opacity})` : `rgba(59, 130, 246, ${this.opacity})`);
+                ctx.fillStyle = grad; ctx.fillRect(this.x, this.y, this.width, height/2);
+            }
+        }
+        for(let i=0; i<15; i++) pillars.push(new Pillar());
+        function animateBg() { ctx.clearRect(0, 0, width, height); pillars.forEach(p => p.draw()); requestAnimationFrame(animateBg); }
+        animateBg();
+
+        // ---------------- 2. 模拟数据与应用状态 ----------------
+        // 修复问题1：将财务数据(pe, pb, roe, rev)固定在数据库中，避免每次点击随机变化
+        const MOCK_DB = [
+            { code: '600519', name: '贵州茅台', sector: '白酒', price: 1680.50, change: 1.2, pe: 28.5, pb: 10.2, roe: 32.5, rev: 15.2 },
+            { code: '300750', name: '宁德时代', sector: '新能源', price: 185.30, change: -2.1, pe: 18.4, pb: 4.5, roe: 22.1, rev: 25.4 },
+            { code: '688981', name: '中芯国际', sector: '芯片制造', price: 48.60, change: 3.5, pe: 45.2, pb: 2.8, roe: 8.5, rev: 12.3 },
+            { code: '601318', name: '中国平安', sector: '保险', price: 42.10, change: 0.5, pe: 8.5, pb: 1.1, roe: 15.2, rev: 5.6 },
+            { code: '000858', name: '五粮液', sector: '白酒', price: 145.20, change: 0.8, pe: 22.1, pb: 6.5, roe: 25.4, rev: 12.8 },
+            { code: '300059', name: '东方财富', sector: '金融', price: 13.80, change: -1.5, pe: 25.6, pb: 3.2, roe: 16.8, rev: -5.2 },
+            { code: '601012', name: '隆基绿能', sector: '光伏', price: 20.40, change: -3.2, pe: 15.2, pb: 2.1, roe: 12.5, rev: -15.4 },
+            { code: '600036', name: '招商银行', sector: '银行', price: 36.20, change: 0.35, pe: 6.2, pb: 0.95, roe: 12.1, rev: 3.2 },
+            { code: '603259', name: '药明康德', sector: '医药', price: 48.80, change: -1.2, pe: 22.5, pb: 3.8, roe: 18.6, rev: 8.4 },
+            { code: '601899', name: '紫金矿业', sector: '有色金属', price: 17.50, change: 2.1, pe: 14.8, pb: 2.6, roe: 21.3, rev: 12.7 },
+            { code: '600900', name: '长江电力', sector: '电力', price: 28.30, change: 0.15, pe: 18.2, pb: 2.9, roe: 14.5, rev: 4.1 },
+            { code: '002475', name: '立讯精密', sector: '消费电子', price: 38.60, change: 1.8, pe: 24.1, pb: 4.2, roe: 19.2, rev: 15.6 }
+        ];
+
+        /** 全市场行情快照（与「市场」页展示一致，演示用固定值） */
+        const MARKET_SNAPSHOT = {
+            turnoverYi: 8452,
+            turnoverDeltaYi: -120,
+            upCount: 3120,
+            downCount: 1840,
+            northNetYi: 45.2,
+            northBuyStreak: 3,
+            hs300Close: 3520.68,
+            hs300ChangePct: 0.35,
+            marketRiskWater: 42.5,
+            styleNote: '成长与价值分化，资金向景气赛道集中',
+            sectorHot: '半导体、算力链涨幅居前；新能源链承压'
+        };
+
+        /** 个股扩展：舆情、补充财务、产业链、固定 Beta/波动（与报告一致，避免随机） */
+        const STOCK_EXTRA = {
+            '600519': {
+                beta: 0.88, annualVol: 22.1, maxDdPct: 16.8, sharpe: 1.12,
+                debtRatio: 14.2, grossMargin: 91.6, epsYoY: 11.8,
+                esgPublic: '华证 ESG 综合 AA，治理（G）维度领先白酒同业。',
+                supplyNote: '高粱与包材采购渠道多元，上游价格对毛利率边际影响可控。',
+                news: [
+                    '【行业】高端白酒批价企稳，渠道库存去化节奏符合旺季预期',
+                    '【公司】贵州茅台披露分红规划，现金流与回款质量保持稳健',
+                    '【舆情】机构研报密集关注消费复苏对龙头估值修复的传导'
+                ]
+            },
+            '300750': {
+                beta: 1.35, annualVol: 38.6, maxDdPct: 28.4, sharpe: 0.68,
+                debtRatio: 52.3, grossMargin: 22.1, epsYoY: 18.5,
+                esgPublic: '动力电池碳足迹披露完善，供应链劳工议题受媒体关注。',
+                supplyNote: '锂镍钴等原材料价格波动对毛利敏感，产能利用率是关键变量。',
+                news: [
+                    '【政策】新能源车购置税与地方补贴预期扰动板块情绪',
+                    '【公司】宁德时代海外基地扩产进度获多家财经媒体跟踪报道',
+                    '【舆情】市场对锂电价格战与订单能见度的讨论升温'
+                ]
+            },
+            '688981': {
+                beta: 1.22, annualVol: 42.3, maxDdPct: 31.2, sharpe: 0.55,
+                debtRatio: 35.8, grossMargin: 24.5, epsYoY: -8.2,
+                esgPublic: '制造类企业能耗与水资源管理纳入 ESG 重点披露项。',
+                supplyNote: '设备与材料进口管制、硅片供给为产业链关键敏感点。',
+                news: [
+                    '【宏观】半导体产业政策与出口管制议题牵动板块风险偏好',
+                    '【公司】中芯国际资本开支与先进制程进展为研报高频词',
+                    '【舆情】地缘与供应链安全相关标题近期出现频率上升'
+                ]
+            },
+            '601318': {
+                beta: 0.72, annualVol: 18.4, maxDdPct: 14.1, sharpe: 0.82,
+                debtRatio: 89.5, grossMargin: null, epsYoY: 6.2,
+                esgPublic: '保险资金运用与绿色投资披露逐年细化。',
+                supplyNote: '负债端成本、投资收益波动与偿付能力为核心经营变量。',
+                news: [
+                    '【利率】长端利率走势影响保险准备金与估值模型假设',
+                    '【公司】中国平安综合金融协同与医疗生态布局受机构点评',
+                    '【舆情】市场对险资配置权益比例变化的解读分歧加大'
+                ]
+            },
+            '000858': {
+                beta: 1.05, annualVol: 26.7, maxDdPct: 19.5, sharpe: 0.95,
+                debtRatio: 19.8, grossMargin: 75.2, epsYoY: 9.4,
+                esgPublic: '白酒龙头普遍加强酿造环节节水与包材回收披露。',
+                supplyNote: '经销商体系与渠道价盘稳定度对业绩兑现影响显著。',
+                news: [
+                    '【渠道】五粮液动销与批价跟踪成为短期舆情焦点',
+                    '【公司】产品矩阵升级与宴席场景恢复被多家媒体提及',
+                    '【舆情】消费分级背景下次高端竞争格局讨论增多'
+                ]
+            },
+            '300059': {
+                beta: 1.48, annualVol: 45.2, maxDdPct: 33.6, sharpe: 0.48,
+                debtRatio: 68.2, grossMargin: 58.3, epsYoY: -12.1,
+                esgPublic: '金融科技企业数据安全与用户隐私合规为 ESG 审查重点。',
+                supplyNote: '交易量与市场活跃度直接决定经纪与基金代销收入弹性。',
+                news: [
+                    '【市场】两市成交额波动放大，券商业绩与 Beta 联动明显',
+                    '【公司】东方财富基金代销与两融份额变化受财经快讯关注',
+                    '【舆情】投资者对交易费率与监管政策的敏感度上升'
+                ]
+            },
+            '601012': {
+                beta: 1.18, annualVol: 41.0, maxDdPct: 29.8, sharpe: 0.52,
+                debtRatio: 58.6, grossMargin: 18.9, epsYoY: -22.3,
+                esgPublic: '光伏制造环节碳排与绿电使用比例纳入行业 ESG 对标。',
+                supplyNote: '硅料硅片价格、组件排产与海外贸易壁垒为供应链主风险。',
+                news: [
+                    '【行业】光伏产业链价格博弈与装机预期修正引发板块波动',
+                    '【公司】隆基绿能技术路线与产能投放节奏为研报核心议题',
+                    '【舆情】产能过剩担忧与海外反倾销传闻间歇性扰动情绪'
+                ]
+            },
+            '600036': {
+                beta: 0.65, annualVol: 14.2, maxDdPct: 11.5, sharpe: 0.88,
+                debtRatio: 91.2, grossMargin: null, epsYoY: 4.8,
+                esgPublic: '绿色信贷与普惠金融披露为银行业 ESG 重点。',
+                supplyNote: '净息差、资产质量与地产敞口为经营核心变量。',
+                news: [
+                    '【利率】LPR 与存款利率调整牵动银行息差预期',
+                    '【公司】招商银行零售与财富管理业务受机构跟踪',
+                    '【舆情】市场对信贷投放节奏与不良生成率保持关注'
+                ]
+            },
+            '603259': {
+                beta: 1.08, annualVol: 35.4, maxDdPct: 26.1, sharpe: 0.62,
+                debtRatio: 28.5, grossMargin: 36.2, epsYoY: 10.2,
+                esgPublic: 'CXO 企业 EHS 与临床合规为监管与评级关注项。',
+                supplyNote: '订单能见度、海外政策与产能爬坡影响业绩兑现。',
+                news: [
+                    '【政策】生物医药外包行业政策与出口管制议题受媒体讨论',
+                    '【公司】药明康德在手订单与产能利用率为研报高频指标',
+                    '【舆情】地缘与供应链安全相关标题间歇性扰动情绪'
+                ]
+            },
+            '601899': {
+                beta: 1.12, annualVol: 38.0, maxDdPct: 27.5, sharpe: 0.58,
+                debtRatio: 55.4, grossMargin: 14.8, epsYoY: 18.5,
+                esgPublic: '矿业企业生态修复、尾矿与碳排披露纳入 ESG 审查。',
+                supplyNote: '铜金价格、海外矿山运营与物流为供应链主风险。',
+                news: [
+                    '【商品】铜金价格与美元走势牵动有色龙头盈利预期',
+                    '【公司】紫金矿业资源并购与扩产进度为财经报道焦点',
+                    '【舆情】海外项目社区关系与环保议题偶发舆情波动'
+                ]
+            },
+            '600900': {
+                beta: 0.42, annualVol: 12.8, maxDdPct: 9.2, sharpe: 1.05,
+                debtRatio: 42.1, grossMargin: 52.3, epsYoY: 2.5,
+                esgPublic: '水电清洁电力属性强，生态修复与鱼类保护为披露重点。',
+                supplyNote: '来水波动、电价机制与大型电站检修影响短期出力。',
+                news: [
+                    '【气候】流域来水与汛期调度牵动水电出力预期',
+                    '【公司】长江电力分红与装机稳定运营受长期资金关注',
+                    '【舆情】市场对高股息与防御属性的讨论升温'
+                ]
+            },
+            '002475': {
+                beta: 1.25, annualVol: 40.5, maxDdPct: 30.2, sharpe: 0.54,
+                debtRatio: 62.0, grossMargin: 12.4, epsYoY: 22.1,
+                esgPublic: '电子制造劳工、冲突矿产与废弃物管理为供应链 ESG 议题。',
+                supplyNote: '大客户订单、越南/印度产能与元器件价格为敏感变量。',
+                news: [
+                    '【行业】消费电子景气与新品周期牵动代工龙头估值',
+                    '【公司】立讯精密在汽车电子与可穿戴领域的拓展受跟踪',
+                    '【舆情】市场对苹果链订单能见度的解读分歧加大'
+                ]
+            }
+        };
+
+        function getStockExtra(code) {
+            return STOCK_EXTRA[code] || {
+                beta: 1.0, annualVol: 30, maxDdPct: 20, sharpe: 0.7,
+                debtRatio: 40, grossMargin: 25, epsYoY: 5,
+                esgPublic: '（演示）ESG 公开披露与同业可比。',
+                supplyNote: '（演示）产业链上下游价格与交付为敏感变量。',
+                news: ['【演示】暂无更多模拟舆情，可在 MOCK_DB 中补充标的。']
+            };
+        }
+
+        /** 报告：统一上下文，供页面 HTML / 纯文本 TXT / 打印 PDF 共用 */
+        function computeReportContext(db, r) {
+            const ex = getStockExtra(db.code);
+            const M = MARKET_SNAPSHOT;
+            const dimsBase = [
+                { name: '财务风险', val: r.fin, note: 'PE/PB/ROE/营收增速等与行业中枢偏离映射为 0–100 压力分' },
+                { name: 'ESG 风险', val: r.esg, note: '公开 ESG 评级 + 新闻中与 E/S/G 相关事件关键词加权' },
+                { name: '供应链风险', val: r.supply, note: '产业链角色、上下游关联强度与波动传导的示意性评分' },
+                { name: '舆情情绪', val: r.sent, note: '近期标题情感（关键词 + FinBERT 类模型）按日聚合后的压力分' },
+                { name: '宏观与环境', val: r.macro, note: '财经日历、国际快讯经行业相关性筛选后计入政策/地缘压力' },
+                { name: '量化风险', val: r.quant, note: '波动率、最大回撤、Beta、估值分位等量价特征合成' }
+            ];
+            const dimsSorted = [...dimsBase].sort((a, b) => b.val - a.val);
+            const topRisk = dimsSorted[0];
+            const trendArr = r.trend || [];
+            const t0 = trendArr.length ? trendArr[0] : r.comp;
+            const t1 = trendArr.length ? trendArr[trendArr.length - 1] : r.comp;
+            const trendWord = t1 > t0 + 3 ? '近 30 个交易日综合风险呈上升趋势' : t1 < t0 - 3 ? '近 30 个交易日综合风险呈回落趋势' : '近 30 个交易日综合风险在区间内震荡';
+            const marketEnv = M.marketRiskWater > 60 ? '整体市场风险偏高，大盘承压' : M.marketRiskWater < 40 ? '整体市场情绪偏暖，资金活跃' : '市场处于震荡整理期';
+            const betaLink = ex.beta >= 1.15 ? '较强' : ex.beta <= 0.85 ? '偏弱' : '中等';
+            const betaDrag = db.change >= 0 ? '提振' : '拖累';
+            const level = r.comp > 70 ? '高风险' : r.comp > 50 ? '中等风险' : '低风险';
+            const advice = r.comp > 70
+                ? '【防守】严控仓位与杠杆，优先排查首要风险维度；可等待综合分回落至 60 以下再评估加仓。'
+                : r.comp > 50
+                    ? '【平衡】适合区间策略与分批操作；同步跟踪宏观数据发布与行业政策窗口。'
+                    : '【相对积极】多维压力不高，可结合个人久期与现金流，在风控纪律下持有或逢低布局。';
+            const gmStr = ex.grossMargin == null ? '不适用（金融）' : ex.grossMargin.toFixed(1) + '%';
+            return {
+                db, r, ex, M, dimsBase, topRisk, trendWord, t0, t1, marketEnv, betaLink, betaDrag, level, advice, gmStr
+            };
+        }
+
+        function _padField(s, len, right) {
+            s = String(s);
+            if (s.length > len) s = s.slice(0, len - 1) + '…';
+            return right ? s.padStart(len, ' ') : s.padEnd(len, ' ');
+        }
+
+        function _wrapNote(s, width) {
+            const lines = [];
+            let rest = String(s).trim();
+            while (rest.length > width) {
+                let cut = rest.lastIndexOf('，', width);
+                if (cut < 8) cut = rest.lastIndexOf(' ', width);
+                if (cut < 8) cut = width;
+                lines.push(rest.slice(0, cut).trim());
+                rest = rest.slice(cut).trim();
+            }
+            if (rest) lines.push(rest);
+            return lines.length ? lines : [''];
+        }
+
+        function buildDimTablePlain(ctx) {
+            const Wn = 14, Ws = 8, Wt = 54;
+            const indent = ' '.repeat(Wn + Ws + 2);
+            const bar = '-'.repeat(Wn + Ws + 2 + Wt);
+            let t = bar + '\n';
+            t += _padField('维度', Wn) + _padField('得分', Ws, true) + '  ' + _padField('说明', Wt) + '\n';
+            t += bar + '\n';
+            ctx.dimsBase.forEach((d) => {
+                const nl = _wrapNote(d.note, Wt);
+                t += _padField(d.name, Wn) + _padField(d.val.toFixed(1), Ws, true) + '  ' + nl[0] + '\n';
+                for (let i = 1; i < nl.length; i++) t += indent + nl[i] + '\n';
+            });
+            t += bar + '\n';
+            return t;
+        }
+
+        function buildReportPlainText(ctx) {
+            const { db, r, ex, M, topRisk, trendWord, t0, t1, marketEnv, betaLink, betaDrag, level, advice, gmStr } = ctx;
+            const lines = [];
+            lines.push('天盾 · 智能风控综合报告（参阅）');
+            lines.push('='.repeat(56));
+            lines.push(`${db.name}（${db.code}）  ${db.sector}`);
+            lines.push(`生成时间：${new Date().toLocaleString('zh-CN')}`);
+            lines.push('声明：演示数据，不构成投资建议。');
+            lines.push('');
+            lines.push('【〇】报告范围说明');
+            lines.push('本报告整合市场行情快照、标的档案与财务字段、模拟舆情要点、六维风险评分及计算说明与综合风险时间序列。');
+            lines.push('');
+            lines.push('【一】市场行情综述');
+            lines.push(`· 沪深两市合计成交额约 ${M.turnoverYi} 亿元，较前一交易日变动约 ${M.turnoverDeltaYi} 亿元。`);
+            lines.push(`· 上涨家数 ${M.upCount} / 下跌家数 ${M.downCount}；北向资金净流入约 ${M.northNetYi} 亿元（演示：连续 ${M.northBuyStreak} 日净买入表述）。`);
+            lines.push(`· 沪深300 参考收盘 ${M.hs300Close} 点，涨跌幅约 ${M.hs300ChangePct > 0 ? '+' : ''}${M.hs300ChangePct}%。`);
+            lines.push(`· 全市场风险水位（演示）${M.marketRiskWater}：${marketEnv}`);
+            lines.push(`· 结构特征：${M.styleNote}`);
+            lines.push(`· 板块热度：${M.sectorHot}`);
+            lines.push('');
+            lines.push('【二】标的档案与相关信息');
+            lines.push(`· 行情：最新价 ${db.price.toFixed(2)} 元，涨跌幅 ${db.change >= 0 ? '+' : ''}${db.change.toFixed(2)}%（演示）。`);
+            lines.push(`· 核心财务：PE ${db.pe.toFixed(1)}  PB ${db.pb.toFixed(1)}  ROE ${db.roe.toFixed(1)}%  营收同比 ${db.rev >= 0 ? '+' : ''}${db.rev.toFixed(1)}%`);
+            lines.push(`  资产负债率 ${ex.debtRatio.toFixed(1)}%  毛利率 ${gmStr}  每股收益同比 ${ex.epsYoY >= 0 ? '+' : ''}${ex.epsYoY.toFixed(1)}%`);
+            lines.push(`· ESG：${ex.esgPublic}`);
+            lines.push(`· 产业链/供应链：${ex.supplyNote}`);
+            lines.push('· 相关舆情（模拟摘录）：');
+            ex.news.forEach((n) => lines.push(`  - ${n}`));
+            lines.push('');
+            lines.push('【三】评分原理与计算过程');
+            lines.push('3.1 原理：六子维度各输出 0–100 风险压力分（越高越需警惕）；演示页用等权算术平均合成综合风险分。');
+            lines.push(`3.2 合成公式：综合 = (财务+ESG+供应链+舆情+宏观+量化)÷6 = ${r.comp.toFixed(1)}`);
+            lines.push(`    = (${r.fin.toFixed(1)} + ${r.esg.toFixed(1)} + ${r.supply.toFixed(1)} + ${r.sent.toFixed(1)} + ${r.macro.toFixed(1)} + ${r.quant.toFixed(1)}) ÷ 6`);
+            lines.push('3.3 各维度得分与说明（表格）：');
+            lines.push(buildDimTablePlain(ctx));
+            lines.push(`3.4 量化输入（固定演示）：年化波动率 ${ex.annualVol.toFixed(2)}%  最大回撤 ${ex.maxDdPct.toFixed(2)}%  夏普 ${ex.sharpe.toFixed(2)}  Beta ${ex.beta.toFixed(2)}`);
+            lines.push(`3.5 综合风险序列：起点约 ${t0.toFixed(1)}，终点约 ${t1.toFixed(1)}。${trendWord}`);
+            lines.push('');
+            lines.push('【四】诊断结论');
+            lines.push(`综合风险：${level}（${r.comp.toFixed(1)}/100）。首要关注维度：${topRisk.name}（${topRisk.val.toFixed(1)} 分）。`);
+            lines.push('');
+            lines.push('【五】多维交叉解读（摘要）');
+            lines.push(`· 财务分 ${r.fin.toFixed(1)}：${r.fin > 60 ? '估值或盈利质量承压，警惕预期下修。' : '相对行业中枢未显极端偏离。'}`);
+            lines.push(`· 舆情分 ${r.sent.toFixed(1)}：${r.sent > 55 ? '短期情绪偏谨慎。' : '情绪面未现单边恶化。'}`);
+            lines.push(`· 宏观分 ${r.macro.toFixed(1)}：关注政策与外盘对「${db.sector}」的传导。`);
+            lines.push(`· ESG ${r.esg.toFixed(1)} / 供应链 ${r.supply.toFixed(1)}：与披露及产业链说明交叉验证。`);
+            lines.push('');
+            lines.push('【六】与大盘共振（定性）');
+            lines.push(`${marketEnv}；Beta=${ex.beta.toFixed(2)}，与指数联动${betaLink}；演示涨跌幅 ${db.change >= 0 ? '+' : ''}${db.change.toFixed(2)}%，大盘情绪可能形成${betaDrag}作用。`);
+            lines.push('');
+            lines.push('【七】综合建议（参阅）');
+            lines.push(advice);
+            lines.push('');
+            lines.push('-'.repeat(56));
+            lines.push('—— 报告结束 ——');
+            return '\uFEFF' + lines.join('\n');
+        }
+
+        function buildReportHtml(ctx) {
+            const { db, r, ex, M, topRisk, trendWord, t0, t1, marketEnv, betaLink, betaDrag, level, advice, gmStr } = ctx;
+            const color = r.comp > 70 ? 'var(--danger)' : r.comp > 50 ? 'var(--warning)' : 'var(--success)';
+            const dimRows = ctx.dimsBase.map(d => `<tr><td style="padding:6px 8px;border:1px solid rgba(255,255,255,0.15);">${d.name}</td><td style="padding:6px 8px;border:1px solid rgba(255,255,255,0.15);text-align:right;font-family:monospace;">${d.val.toFixed(1)}</td><td style="padding:6px 8px;border:1px solid rgba(255,255,255,0.12);font-size:12px;color:#9CA3AF;">${d.note}</td></tr>`).join('');
+            const newsHtml = ex.news.map(line => `<li style="margin-bottom:4px;">${line}</li>`).join('');
+            return `
+                        <div id="pdf-report-container" style="padding: 12px; color: #e5e7eb; font-size: 13px; line-height: 1.65;">
+                            <div style="margin-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 10px;">
+                                <h4 style="color: #fff; font-size: 18px; margin-bottom: 6px;">天盾 · 智能风控综合报告（参阅）</h4>
+                                <div style="font-size: 13px; color: #fff; font-weight: 600;">${db.name}（${db.code}）· ${db.sector}</div>
+                                <div style="font-size: 11px; color: #9CA3AF; margin-top: 4px;">生成时间：${new Date().toLocaleString('zh-CN')} · 演示数据，不构成投资建议 · 可下载 TXT 或「打印→存储为 PDF」</div>
+                            </div>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">〇、 报告范围说明</strong>
+                            <p style="margin-bottom: 12px; color: #d1d5db;">本报告整合页面展示的<strong>市场行情快照</strong>、<strong>标的档案与财务字段</strong>、<strong>模拟舆情要点</strong>、<strong>六维风险评分及计算说明</strong>与<strong>综合风险时间序列</strong>，便于线下存档或答辩参阅。数值均为前端演示逻辑生成，非交易所实时回报。</p>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">一、 市场行情综述</strong>
+                            <ul style="padding-left: 18px; margin-bottom: 12px;">
+                                <li>沪深两市合计成交额约 <strong>${M.turnoverYi}</strong> 亿元，较前一交易日变动约 <strong>${M.turnoverDeltaYi}</strong> 亿元。</li>
+                                <li>上涨家数 <strong>${M.upCount}</strong> / 下跌家数 <strong>${M.downCount}</strong>；北向资金净流入约 <strong>${M.northNetYi}</strong> 亿元（演示为连续 <strong>${M.northBuyStreak}</strong> 日净买入表述）。</li>
+                                <li>沪深300 参考收盘 <strong>${M.hs300Close}</strong> 点，涨跌幅约 <strong>${M.hs300ChangePct > 0 ? '+' : ''}${M.hs300ChangePct}%</strong>。</li>
+                                <li>全市场风险水位指数（演示）<strong>${M.marketRiskWater}</strong>：${marketEnv}。</li>
+                                <li>结构特征：<strong>${M.styleNote}</strong>；板块热度：<strong>${M.sectorHot}</strong>。</li>
+                            </ul>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">二、 标的档案与相关信息</strong>
+                            <p style="margin-bottom: 6px;"><strong>行情：</strong>最新价 <strong>${db.price.toFixed(2)}</strong> 元，涨跌幅 <strong>${db.change >= 0 ? '+' : ''}${db.change.toFixed(2)}%</strong>（演示）。</p>
+                            <p style="margin-bottom: 6px;"><strong>核心财务（演示口径）：</strong>PE <strong>${db.pe.toFixed(1)}</strong> · PB <strong>${db.pb.toFixed(1)}</strong> · ROE <strong>${db.roe.toFixed(1)}%</strong> · 营收同比 <strong>${db.rev >= 0 ? '+' : ''}${db.rev.toFixed(1)}%</strong> · 资产负债率 <strong>${ex.debtRatio.toFixed(1)}%</strong> · 毛利率 <strong>${gmStr}</strong> · 每股收益同比 <strong>${ex.epsYoY >= 0 ? '+' : ''}${ex.epsYoY.toFixed(1)}%</strong>。</p>
+                            <p style="margin-bottom: 6px;"><strong>ESG（公开信息摘要，演示）：</strong>${ex.esgPublic}</p>
+                            <p style="margin-bottom: 6px;"><strong>产业链 / 供应链要点：</strong>${ex.supplyNote}</p>
+                            <p style="margin-bottom: 4px;"><strong>相关舆情与媒体要点（模拟摘录）：</strong></p>
+                            <ul style="padding-left: 18px; margin-bottom: 12px;">${newsHtml}</ul>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">三、 评分原理与计算过程</strong>
+                            <p style="margin-bottom: 8px;"><strong>3.1 原理</strong>：系统从六个相互独立的子维度分别输出 <strong>0–100 的风险压力分</strong>（分数越高表示该维度越需警惕）。本演示页采用<strong>等权算术平均</strong>合成<strong>综合风险分</strong>，与 Streamlit 正式版中「兼顾突出维度与整体压力」的合成逻辑在思想上对齐；正式环境可对最高分维度赋予额外权重。</p>
+                            <p style="margin-bottom: 8px;"><strong>3.2 合成公式（演示）</strong>：综合风险 = (财务 + ESG + 供应链 + 舆情 + 宏观 + 量化) ÷ 6。本期数值：<strong>${r.comp.toFixed(1)}</strong> = (${r.fin.toFixed(1)} + ${r.esg.toFixed(1)} + ${r.supply.toFixed(1)} + ${r.sent.toFixed(1)} + ${r.macro.toFixed(1)} + ${r.quant.toFixed(1)}) ÷ 6。</p>
+                            <p style="margin-bottom: 6px;"><strong>3.3 各子项含义与本期得分</strong>：</p>
+                            <table style="width:100%; border-collapse:collapse; margin-bottom: 10px; font-size: 11px;">
+                                <thead><tr style="background:rgba(255,255,255,0.06);"><th style="padding:6px 8px;border:1px solid rgba(255,255,255,0.15);text-align:left;">维度</th><th style="padding:6px 8px;border:1px solid rgba(255,255,255,0.15);">得分</th><th style="padding:6px 8px;border:1px solid rgba(255,255,255,0.15);text-align:left;">说明</th></tr></thead>
+                                <tbody>${dimRows}</tbody>
+                            </table>
+                            <p style="margin-bottom: 8px;"><strong>3.4 量化维度的输入（与页面一致，固定演示值）</strong>：年化波动率 <strong>${ex.annualVol.toFixed(2)}%</strong>、区间最大回撤约 <strong>${ex.maxDdPct.toFixed(2)}%</strong>、夏普比率 <strong>${ex.sharpe.toFixed(2)}</strong>、对沪深300 Beta <strong>${ex.beta.toFixed(2)}</strong>。上述进入量化子引擎后与行业抽样对比，得到量化风险分 <strong>${r.quant.toFixed(1)}</strong>。</p>
+                            <p style="margin-bottom: 12px;"><strong>3.5 综合风险时间序列（近 30 点演示）</strong>：序列起点约 <strong>${t0.toFixed(1)}</strong>，终点约 <strong>${t1.toFixed(1)}</strong>。<strong>${trendWord}</strong>。</p>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">四、 诊断结论</strong>
+                            <p style="margin-bottom: 10px;">当前综合风险处于 <strong style="color: ${color};">${level}</strong> 区间（<strong>${r.comp.toFixed(1)}</strong> / 100）。首要拖累维度为 <strong>${topRisk.name}</strong>（<strong>${topRisk.val.toFixed(1)}</strong> 分），需在组合管理与仓位上优先给予关注。</p>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">五、 多维交叉解读</strong>
+                            <ul style="padding-left: 18px; margin-bottom: 12px;">
+                                <li><strong>财务与估值：</strong>PE/PB 与 ROE、营收增速共同决定财务分 ${r.fin.toFixed(1)}；${r.fin > 60 ? '估值或盈利质量存在压力，警惕业绩预期下修。' : '相对行业中枢未显极端偏离。'}</li>
+                                <li><strong>舆情与情绪：</strong>舆情分 ${r.sent.toFixed(1)}；结合上文舆情摘录，${r.sent > 55 ? '短期情绪偏谨慎，宜减少追涨。' : '情绪面未现单边恶化。'}</li>
+                                <li><strong>宏观与政策：</strong>宏观分 ${r.macro.toFixed(1)}；在「${M.sectorHot}」背景下，关注政策与外盘对 ${db.sector} 的传导。</li>
+                                <li><strong>ESG 与供应链：</strong>ESG ${r.esg.toFixed(1)}、供应链 ${r.supply.toFixed(1)}；与公开披露及产业链说明交叉验证。</li>
+                            </ul>
+                            <strong style="color: #fff; font-size: 14px; display: block; margin: 12px 0 6px;">六、 与大盘的共振（可解释）</strong>
+                            <p style="margin-bottom: 12px;">在「${marketEnv}」的全局假设下，该股 Beta = <strong>${ex.beta.toFixed(2)}</strong>，与指数联动性<strong>${betaLink}</strong>。今日演示涨跌幅为 <strong>${db.change >= 0 ? '+' : ''}${db.change.toFixed(2)}%</strong>，在风险偏好${M.marketRiskWater < 45 ? '尚可' : '一般'}的环境中，大盘情绪对个股可能形成<strong>${betaDrag}</strong>作用（定性描述，非因果断言）。</p>
+                            <div style="padding: 14px; border-radius: 8px; background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(168, 85, 247, 0.35);">
+                                <strong style="color: #e9d5ff; font-size: 15px; display: block; margin-bottom: 8px;">七、 综合建议（参阅，非投顾结论）</strong>
+                                <p style="margin: 0; color: #fff;">${advice}</p>
+                            </div>
+                        </div>`;
+        }
+
+        function escapeHtml(s) {
+            return String(s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        /** 打印 / 另存 PDF：与 TXT 同内容的等宽排版，表格对齐不糊图 */
+        function buildReportPrintDocument(ctx) {
+            const text = buildReportPlainText(ctx).replace(/^\uFEFF/, '');
+            return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>天盾风控报告 ${ctx.db.code}</title>
+<style>
+body{margin:0;padding:16px 20px;background:#fff;color:#111;font-size:10.5pt;line-height:1.45;}
+h1{font-size:14pt;margin:0 0 8px;}
+p.meta{color:#555;font-size:9pt;margin:0 0 12px;}
+pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono","PingFang SC","Microsoft YaHei",monospace;white-space:pre-wrap;word-break:break-word;margin:0;}
+@media print{body{padding:12px;}}
+</style></head><body>
+<h1>天盾 · 智能风控综合报告（纯文字版）</h1>
+<p class="meta">生成时间：${new Date().toLocaleString('zh-CN')} · 在打印对话框中选「存储为 PDF」即可得到可选中、可检索的文字型 PDF</p>
+<pre>${escapeHtml(text)}</pre>
+</body></html>`;
+        }
+
+        const randScore = (base, range) => Math.min(100, Math.max(0, base + (Math.random() * range * 2 - range)));
+        const getColorByScore = (score) => score > 70 ? 'var(--danger)' : score > 50 ? 'var(--warning)' : 'var(--success)';
+
+        /** 必须通过 http(s) 访问且 URL 带 ?real=1；file:// 无法调用本地 API */
+        const API_MODE = typeof location !== 'undefined'
+            && location.protocol.startsWith('http')
+            && new URLSearchParams(location.search).get('real') === '1';
+
+        const app = {
+            portfolio: [
+                { code: '688981', isReal: false, shares: 100, cost: 0 },
+                { code: '600519', isReal: true, shares: 200, cost: 1600.00 },
+                { code: '300750', isReal: false, shares: 100, cost: 0 }
+            ],
+            currentStock: null,
+            riskData: {},
+            charts: {},
+            marketChartsInitialized: false,
+            labChartInitialized: false,
+            apiMode: API_MODE,
+            realMap: {},
+            _pm: null,
+            _searchT: null,
+
+            getRow(code) {
+                return this.realMap[code] || MOCK_DB.find(s => s.code === code);
+            },
+
+            async pullReal() {
+                if (!this.apiMode) return;
+                const codes = [...new Set(this.portfolio.map(p => p.code))];
+                if (codes.length === 0) return;
+                const holdings = {};
+                this.portfolio.forEach(p => {
+                    holdings[p.code] = { shares: p.shares, cost: p.cost, virtual: !p.isReal };
+                });
+                const r = await fetch('/api/real/batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ codes, holdings }),
+                });
+                if (!r.ok) {
+                    console.error('batch failed', await r.text());
+                    return;
+                }
+                const j = await r.json();
+                (j.stocks || []).forEach(s => { this.realMap[s.code] = s; });
+                if (j.riskData) {
+                    Object.keys(j.riskData).forEach(k => { this.riskData[k] = j.riskData[k]; });
+                }
+                this._pm = j.portfolio_metrics || null;
+            },
+
+            async _runSearchApi(val, sRes) {
+                try {
+                    const r = await fetch('/api/real/search?q=' + encodeURIComponent(val) + '&limit=18');
+                    const j = await r.json();
+                    const matches = j.matches || [];
+                    if (matches.length > 0) {
+                        sRes.innerHTML = matches.map(m =>
+                            `<div class="search-result-item" onclick="app.addAndAnalyze('${m.code}'); document.getElementById('searchResults').style.display='none'; document.getElementById('searchInput').value='';">
+                                ${m.name} (${m.code})
+                            </div>`
+                        ).join('');
+                        sRes.style.display = 'flex';
+                    } else {
+                        sRes.style.display = 'none';
+                    }
+                } catch (e) {
+                    sRes.style.display = 'none';
+                }
+            },
+
+            init() {
+                if (this.apiMode) {
+                    const b = document.getElementById('realDataBanner');
+                    if (b) b.style.display = 'block';
+                }
+                this.bindEvents();
+                if (this.apiMode) {
+                    this.pullReal().then(() => {
+                        this.renderMetrics();
+                        this.renderTable();
+                        if (this.currentStock) this.renderAnalysis();
+                    });
+                } else {
+                    this.generateRiskData();
+                    this.renderMetrics();
+                }
+            },
+
+            generateRiskData() {
+                if (this.apiMode) return;
+                MOCK_DB.forEach(stock => {
+                    this.riskData[stock.code] = {
+                        fin: randScore(40, 20), esg: randScore(35, 15), supply: randScore(50, 20),
+                        sent: randScore(60, 25), macro: randScore(55, 15), quant: randScore(45, 20),
+                        trend: Array.from({length: 30}, (_, i) => randScore(50, 10) + (i * 0.5 * (Math.random()>0.5?1:-1)))
+                    };
+                    const r = this.riskData[stock.code];
+                    r.comp = (r.fin + r.esg + r.supply + r.sent + r.macro + r.quant) / 6;
+                });
+            },
+
+            bindEvents() {
+                const sInput = document.getElementById('searchInput');
+                const sRes = document.getElementById('searchResults');
+                sInput.addEventListener('input', (e) => {
+                    const val = e.target.value.trim();
+                    if(!val) { sRes.style.display = 'none'; return; }
+                    if (this.apiMode) {
+                        clearTimeout(this._searchT);
+                        this._searchT = setTimeout(() => this._runSearchApi(val, sRes), 320);
+                        return;
+                    }
+                    const matches = MOCK_DB.filter(s => s.code.includes(val) || s.name.includes(val));
+                    if(matches.length > 0) {
+                        sRes.innerHTML = matches.map(m => 
+                            `<div class="search-result-item" onclick="app.addAndAnalyze('${m.code}'); document.getElementById('searchResults').style.display='none'; document.getElementById('searchInput').value='';">
+                                ${m.name} (${m.code})
+                            </div>`
+                        ).join('');
+                        sRes.style.display = 'flex';
+                    } else { sRes.style.display = 'none'; }
+                });
+                document.addEventListener('click', (e) => { if(e.target !== sInput) sRes.style.display = 'none'; });
+
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                        e.target.classList.add('active');
+                        document.getElementById(e.target.dataset.target).classList.add('active');
+                        
+                        // 修复问题3：Tab切换时需要重新计算图表尺寸
+                        setTimeout(() => {
+                            Object.values(this.charts).forEach(c => c && c.resize());
+                        }, 50);
+                    });
+                });
+                
+                window.addEventListener('resize', () => {
+                    Object.values(this.charts).forEach(c => c && c.resize());
+                });
+            },
+
+            switchView(viewId) {
+                document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+                event.target.classList.add('active');
+                
+                document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+                document.getElementById(viewId).classList.add('active');
+
+                if (viewId === 'view-market' && !this.marketChartsInitialized) {
+                    this.initMarketCharts();
+                    this.marketChartsInitialized = true;
+                } else if (viewId === 'view-watchlist') {
+                    this.renderTable();
+                    if (this.currentStock) {
+                        document.getElementById('analysisSection').style.display = 'block';
+                        this.renderAnalysis();
+                    }
+                } else if (viewId === 'view-lab' && !this.labChartInitialized) {
+                    this.charts.lab = echarts.init(document.getElementById('labChart'));
+                    this.labChartInitialized = true;
+                }
+
+                setTimeout(() => { Object.values(this.charts).forEach(c => c && c.resize()); }, 100);
+            },
+
+            addAndAnalyze(code) {
+                if(!this.portfolio.find(p => p.code === code)) {
+                    this.portfolio.unshift({ code, isReal: false, shares: 100, cost: 0 });
+                }
+                this.currentStock = code;
+                
+                document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+                document.querySelectorAll('.nav-link')[2].classList.add('active');
+                document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+                document.getElementById('view-watchlist').classList.add('active');
+                
+                document.getElementById('analysisSection').style.display = 'block';
+                this.renderMetrics();
+                this.renderTable();
+                this.renderAnalysis();
+                if (this.apiMode) {
+                    this.pullReal().then(() => {
+                        this.renderMetrics();
+                        this.renderTable();
+                        this.renderAnalysis();
+                    });
+                }
+
+                // 修复问题3：确保容器 display:block 后再 resize，否则趋势图会消失
+                setTimeout(() => {
+                    Object.values(this.charts).forEach(c => c && c.resize());
+                    document.getElementById('analysisSection').scrollIntoView({behavior: 'smooth'});
+                }, 100);
+            },
+
+            removeStock(code) {
+                this.portfolio = this.portfolio.filter(p => p.code !== code);
+                if(this.currentStock === code) {
+                    this.currentStock = null;
+                    document.getElementById('analysisSection').style.display = 'none';
+                }
+                this.renderMetrics();
+                this.renderTable();
+            },
+
+            showAddHoldingModal() { document.getElementById('holdingModal').style.display = 'flex'; },
+
+            saveHolding() {
+                const code = document.getElementById('holdCode').value.trim();
+                const shares = parseInt(document.getElementById('holdShares').value);
+                const cost = parseFloat(document.getElementById('holdCost').value);
+                
+                if (!code) { alert('请输入股票代码'); return; }
+                if (!this.apiMode && !MOCK_DB.find(s=>s.code===code)) { alert('请输入有效的模拟股票代码（如 600519），或使用 ?real=1 真实模式'); return; }
+                if (this.apiMode && !/^\d{6}$/.test(code)) { alert('真实模式下请输入 6 位沪深 A 股代码'); return; }
+                
+                const isReal = shares > 0 && cost > 0;
+                let item = this.portfolio.find(p => p.code === code);
+                if(item) {
+                    item.isReal = isReal; item.shares = shares || 100; item.cost = cost || 0;
+                } else {
+                    this.portfolio.unshift({ code, isReal, shares: shares || 100, cost: cost || 0 });
+                }
+                document.getElementById('holdingModal').style.display = 'none';
+                if (this.apiMode) {
+                    this.pullReal().then(() => { this.renderMetrics(); this.renderTable(); });
+                } else {
+                    this.renderMetrics();
+                    this.renderTable();
+                }
+            },
+
+            async refreshData() {
+                if (this.apiMode) {
+                    await this.pullReal();
+                    this.renderMetrics();
+                    this.renderTable();
+                    if (this.currentStock) this.renderAnalysis();
+                    return;
+                }
+                MOCK_DB.forEach(s => s.price = s.price * (1 + (Math.random()*0.06 - 0.03)));
+                this.generateRiskData();
+                this.renderMetrics();
+                this.renderTable();
+                if(this.currentStock) this.renderAnalysis();
+            },
+
+            renderMetrics() {
+                let totalMv = 0, weightedRiskSum = 0;
+                this.portfolio.forEach(p => {
+                    const db = this.getRow(p.code);
+                    const r = this.riskData[p.code];
+                    if(db && r && p.isReal) {
+                        const mv = p.shares * db.price;
+                        totalMv += mv; weightedRiskSum += mv * r.comp;
+                    }
+                });
+                const avgRisk = totalMv > 0 ? (weightedRiskSum / totalMv) : 0;
+                
+                document.getElementById('totalMv').innerText = `¥ ${(totalMv).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+                const rEl = document.getElementById('weightedRisk');
+                rEl.innerText = avgRisk > 0 ? avgRisk.toFixed(1) : '—';
+                rEl.style.color = avgRisk > 0 ? getColorByScore(avgRisk) : 'var(--text-secondary)';
+                if (this.apiMode && this._pm) {
+                    document.getElementById('portSharpe').innerText = this._pm.sharpe != null ? Number(this._pm.sharpe).toFixed(2) : '—';
+                    document.getElementById('portBeta').innerText = this._pm.beta != null ? Number(this._pm.beta).toFixed(2) : '—';
+                } else {
+                    document.getElementById('portSharpe').innerText = (Math.random() * 1.5 + 0.5).toFixed(2);
+                    document.getElementById('portBeta').innerText = (Math.random() * 0.6 + 0.6).toFixed(2);
+                }
+            },
+
+            renderTable() {
+                const tbody = document.querySelector('#portfolioTable tbody');
+                if(this.portfolio.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--text-secondary);">暂无关注股票</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = this.portfolio.map(p => {
+                    const db = this.getRow(p.code);
+                    if(!db) return '';
+                    const r = this.riskData[p.code];
+                    if (!r) {
+                        return `<tr><td><strong>${p.code}</strong></td><td colspan="7" style="color:var(--text-secondary);">正在拉取真实数据…</td></tr>`;
+                    }
+                    const mv = p.shares * db.price;
+                    const pnl = p.isReal ? (db.price - p.cost) * p.shares : null;
+                    const pnlStr = p.isReal ? `<span class="${pnl>=0?'text-red':'text-green'}">${pnl>=0?'+':''}${pnl.toFixed(2)}</span>` : '—';
+                    const chgStr = `<span class="${db.change>=0?'text-red':'text-green'}">${db.change>=0?'+':''}${db.change.toFixed(2)}%</span>`;
+                    
+                    return `
+                        <tr style="${this.currentStock === p.code ? 'background: rgba(255,255,255,0.05);' : ''}">
+                            <td><strong>${db.name}</strong> <span style="color:var(--text-secondary); font-size:12px;">${db.code}</span></td>
+                            <td><span class="tag ${p.isReal?'real':''}">${p.isReal?'持仓':'示例'}</span></td>
+                            <td class="font-mono">${db.price.toFixed(2)}</td>
+                            <td class="font-mono">${p.isReal ? mv.toLocaleString() : '—'}</td>
+                            <td class="font-mono">${chgStr}</td>
+                            <td class="font-mono">${pnlStr}</td>
+                            <td class="font-mono" style="color: ${getColorByScore(r.comp)}">${r.comp.toFixed(1)}</td>
+                            <td>
+                                <a class="action-link" onclick="app.addAndAnalyze('${p.code}')">分析</a>
+                                <a class="action-link" style="color:var(--text-secondary);" onclick="app.removeStock('${p.code}')">移除</a>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            },
+
+            renderAnalysis() {
+                if(!this.charts.trend) {
+                    this.charts.trend = echarts.init(document.getElementById('trendChart'));
+                    this.charts.radar = echarts.init(document.getElementById('radarChart'));
+                    this.charts.supply = echarts.init(document.getElementById('supplyChart'));
+                    this.charts.sent = echarts.init(document.getElementById('sentChart'));
+                    this.charts.quant = echarts.init(document.getElementById('quantBarChart'));
+                }
+
+                const db = this.getRow(this.currentStock);
+                const r = this.riskData[this.currentStock];
+                if(!db || !r) return;
+
+                document.getElementById('currentStockName').innerText = `${db.name} (${db.code})`;
+                document.getElementById('sideCompRisk').innerText = r.comp.toFixed(1);
+                document.getElementById('sideCompRisk').style.color = getColorByScore(r.comp);
+
+                const setScore = (id, val) => { const el = document.getElementById(id); el.innerText = val.toFixed(1); el.style.color = getColorByScore(val); };
+                setScore('finScore', r.fin); setScore('esgScore', r.esg); setScore('supplyScore', r.supply);
+                setScore('sentScore', r.sent); setScore('macroScore', r.macro); setScore('quantScore', r.quant);
+
+                // 修复问题1：使用数据库中固定的财务数据
+                document.getElementById('finPe').innerText = db.pe.toFixed(2);
+                document.getElementById('finPb').innerText = db.pb.toFixed(2);
+                document.getElementById('finRoe').innerText = db.roe.toFixed(2) + '%';
+                document.getElementById('finRev').innerText = db.rev.toFixed(2) + '%';
+
+                document.getElementById('esgSummary').innerText = `评级：${r.esg < 40 ? 'A' : r.esg < 60 ? 'BBB' : 'BB'}。在环境（E）维度表现平稳，社会责任（S）得分处于行业中上游。`;
+                document.getElementById('esgEvents').innerHTML = `<li>2026-03-20: 发布年度社会责任报告 (正面)</li><li>2026-03-15: 供应链环保审查通过 (中性)</li>`;
+
+                document.getElementById('macComp').innerText = (r.macro * 0.8).toFixed(1);
+                document.getElementById('macGeo').innerText = (r.macro * 1.1).toFixed(1);
+                document.getElementById('macPol').innerText = (r.macro * 0.9).toFixed(1);
+
+                const ex = getStockExtra(db.code);
+                document.getElementById('qVol').innerText = ex.annualVol.toFixed(2) + '%';
+                document.getElementById('qDd').innerText = '-' + ex.maxDdPct.toFixed(2) + '%';
+                document.getElementById('qSharpe').innerText = ex.sharpe.toFixed(2);
+                document.getElementById('qBeta').innerText = ex.beta.toFixed(2);
+
+                // 修复问题3：确保图表数据更新和重绘
+                setTimeout(() => {
+                    this.updateCharts(db, r);
+                    Object.values(this.charts).forEach(c => c && c.resize());
+                }, 50);
+
+                // 触发 AI 报告生成
+                this.generateAIReport(db, r);
+            },
+
+            generateAIReport(db = null, r = null) {
+                if (!db || !r) {
+                    db = this.getRow(this.currentStock);
+                    r = this.riskData[this.currentStock];
+                }
+                if (!db || !r) return;
+
+                const contentEl = document.getElementById('aiReportContent');
+                contentEl.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 12px; color: var(--brand-color);">
+                        <span class="loading-spinner" style="display: inline-block; width: 16px; height: 16px; border: 2px solid var(--brand-color); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite;"></span>
+                        正在分析多维特征，生成综合诊断报告...
+                    </div>
+                `;
+
+                // 模拟 API 延迟
+                setTimeout(() => {
+                    const ctx = computeReportContext(db, r);
+                    this._lastReportContext = ctx;
+                    contentEl.innerHTML = buildReportHtml(ctx);
+                }, 1500);
+            },
+
+            downloadReportTxt() {
+                if (!this._lastReportContext) {
+                    alert('请先点击「分析」或「重新生成」，待报告生成完毕后再下载。');
+                    return;
+                }
+                const text = buildReportPlainText(this._lastReportContext);
+                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `天盾风控报告_${this.currentStock}.txt`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(a.href);
+            },
+
+            printReport() {
+                if (!this._lastReportContext) {
+                    alert('请先点击「分析」或「重新生成」，待报告生成完毕后再打印。');
+                    return;
+                }
+                const w = window.open('', '_blank');
+                if (!w) {
+                    alert('请允许弹出窗口，或使用「下载 TXT」后自行打印。');
+                    return;
+                }
+                w.document.write(buildReportPrintDocument(this._lastReportContext));
+                w.document.close();
+                w.focus();
+                setTimeout(() => { w.print(); }, 300);
+            },
+
+            updateCharts(db, r) {
+                const dates = Array.from({length:30}, (_,i) => { const d = new Date(); d.setDate(d.getDate() - (29-i)); return `${d.getMonth()+1}-${d.getDate()}`; });
+                
+                this.charts.trend.setOption({
+                    tooltip: { trigger: 'axis' }, grid: { left: 30, right: 10, top: 20, bottom: 30 },
+                    xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#666' } } },
+                    yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+                    series: [{ data: r.trend, type: 'line', smooth: true, itemStyle: { color: '#A855F7' }, areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(168, 85, 247, 0.3)' }, { offset: 1, color: 'rgba(168, 85, 247, 0)' }]) } }]
+                });
+
+                this.charts.radar.setOption({
+                    tooltip: {},
+                    radar: { indicator: [{ name: '财务', max: 100 }, { name: 'ESG', max: 100 }, { name: '供应链', max: 100 }, { name: '舆情', max: 100 }, { name: '量化', max: 100 }, { name: '宏观', max: 100 }], splitArea: { areaStyle: { color: ['rgba(255,255,255,0.02)', 'rgba(255,255,255,0.05)'] } }, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }, axisName: { color: '#9CA3AF' } },
+                    series: [{ type: 'radar', data: [{ value: [r.fin, r.esg, r.supply, r.sent, r.quant, r.macro], name: '风险得分', areaStyle: { color: 'rgba(59, 130, 246, 0.4)' }, lineStyle: { color: '#3B82F6' }, itemStyle: { color: '#3B82F6' } }] }]
+                });
+
+                this.charts.supply.setOption({
+                    tooltip: {},
+                    series: [{ type: 'graph', layout: 'force', force: { repulsion: 200, edgeLength: 80 }, data: [{ name: db.name, symbolSize: 40, itemStyle: { color: '#3B82F6' } }, { name: '上游供应商A', symbolSize: 20, itemStyle: { color: '#A855F7' } }, { name: '下游客户X', symbolSize: 25, itemStyle: { color: '#10B981' } }], links: [{ source: '上游供应商A', target: db.name }, { source: db.name, target: '下游客户X' }], label: { show: true, position: 'right', color: '#fff' }, lineStyle: { color: 'rgba(255,255,255,0.2)', width: 2 } }]
+                });
+
+                this.charts.sent.setOption({
+                    tooltip: { trigger: 'axis' }, grid: { left: 40, right: 20, top: 20, bottom: 30 },
+                    xAxis: { type: 'category', data: dates }, yAxis: { type: 'value', min: -1, max: 1, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+                    series: [{ data: Array.from({length:30}, () => Math.random() * 2 - 1), type: 'bar', itemStyle: { color: (params) => params.value > 0 ? '#EF4444' : '#10B981' } }]
+                });
+
+                this.charts.quant.setOption({
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } }, legend: { textStyle: { color: '#9CA3AF' }, top: 0 }, grid: { left: 40, right: 20, top: 30, bottom: 30 },
+                    xAxis: { type: 'value', splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } }, yAxis: { type: 'category', data: ['波动率', '最大回撤', 'Beta*10'], axisLine: { lineStyle: { color: '#666' } } },
+                    series: [{ name: '本股', type: 'bar', data: [25, 15, 12], itemStyle: { color: '#A855F7' } }, { name: '行业均值', type: 'bar', data: [22, 18, 10], itemStyle: { color: '#3B82F6' } }]
+                });
+            },
+
+            initMarketCharts() {
+                const idxChart = echarts.init(document.getElementById('marketIndexChart'));
+                const secChart = echarts.init(document.getElementById('marketSectorChart'));
+                this.charts.marketIdx = idxChart;
+                this.charts.marketSec = secChart;
+
+                const n = 60;
+                const target = Number(MARKET_SNAPSHOT.hs300Close);
+                const deltas = Array.from({ length: n - 1 }, () => (Math.random() - 0.5) * 48);
+                const start = target - deltas.reduce((a, b) => a + b, 0);
+                let cur = start;
+                const idxData = [cur.toFixed(2)];
+                for (let i = 0; i < deltas.length; i++) {
+                    cur += deltas[i];
+                    idxData.push(cur.toFixed(2));
+                }
+                idxData[idxData.length - 1] = target.toFixed(2);
+                const dates = Array.from({ length: n }, (_, i) => `${i + 1}`);
+                const netUp = target >= start - 1e-6;
+                const lineColor = netUp ? '#EF4444' : '#10B981';
+                const areaColor = netUp ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)';
+
+                idxChart.setOption({
+                    tooltip: { trigger: 'axis' }, grid: { left: 50, right: 20, top: 20, bottom: 30 },
+                    xAxis: {
+                        type: 'category',
+                        data: dates,
+                        axisLine: { lineStyle: { color: '#666' } },
+                        name: '近60点(演示)',
+                        nameTextStyle: { color: '#6B7280', fontSize: 11 },
+                        axisLabel: { color: '#9CA3AF', interval: 8 }
+                    },
+                    yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+                    series: [{
+                        name: '沪深300(演示)',
+                        data: idxData,
+                        type: 'line',
+                        smooth: true,
+                        itemStyle: { color: lineColor },
+                        areaStyle: { color: areaColor }
+                    }]
+                });
+
+                secChart.setOption({
+                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } }, grid: { left: 60, right: 20, top: 20, bottom: 30 },
+                    xAxis: { type: 'value', splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+                    yAxis: { type: 'category', data: ['芯片', '软件', '白酒', '新能源', '银行'], axisLine: { lineStyle: { color: '#666' } } },
+                    series: [{
+                        type: 'bar',
+                        data: [4.5, 2.8, -1.2, -2.5, 0.5],
+                        itemStyle: { color: (params) => params.value > 0 ? '#EF4444' : '#10B981' }
+                    }]
+                });
+            },
+
+            runLabSimulation() {
+                const code = document.getElementById('labStockSelect').value;
+                const amount = parseFloat(document.getElementById('labAmount').value);
+                const days = parseInt(document.getElementById('labPeriod').value);
+                const stress = document.getElementById('labStress').value;
+
+                if(!amount || amount <= 0) { alert('请输入有效金额'); return; }
+
+                const db = this.getRow(code);
+                if (!db) { alert('未找到该股票数据，请先在自选中加入或刷新'); return; }
+                let currentPrice = db.price;
+                let prices = [currentPrice];
+                let maxPrice = currentPrice;
+                let maxDd = 0;
+
+                for(let i=1; i<=days; i++) {
+                    let dailyRet = (Math.random() * 0.06) - 0.03; // -3% to +3%
+                    if(stress === 'crash') dailyRet -= 0.015;
+                    if(stress === 'boom') dailyRet += 0.015;
+                    
+                    currentPrice = currentPrice * (1 + dailyRet);
+                    prices.push(currentPrice);
+                    
+                    if(currentPrice > maxPrice) maxPrice = currentPrice;
+                    const dd = (maxPrice - currentPrice) / maxPrice;
+                    if(dd > maxDd) maxDd = dd;
+                }
+
+                const finalPrice = prices[prices.length-1];
+                const pnlPct = (finalPrice - db.price) / db.price;
+                const finalAsset = amount * (1 + pnlPct);
+                const pnlVal = finalAsset - amount;
+
+                document.getElementById('labFinalAsset').innerText = `¥ ${finalAsset.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+                const pnlEl = document.getElementById('labPnL');
+                pnlEl.innerText = `${pnlVal >= 0 ? '+' : ''}${pnlVal.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+                pnlEl.style.color = pnlVal >= 0 ? 'var(--danger)' : 'var(--success)';
+                document.getElementById('labMaxDd').innerText = `-${(maxDd * 100).toFixed(2)}%`;
+
+                const dates = Array.from({length: days+1}, (_,i) => `T+${i}`);
+                this.charts.lab.setOption({
+                    tooltip: { trigger: 'axis' }, grid: { left: 60, right: 20, top: 20, bottom: 30 },
+                    xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#666' } } },
+                    yAxis: { type: 'value', scale: true, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } } },
+                    series: [{ data: prices.map(p => p.toFixed(2)), type: 'line', smooth: true, itemStyle: { color: '#3B82F6' }, areaStyle: { color: 'rgba(59, 130, 246, 0.1)' } }]
+                });
+            }
+        };
+
+        app.init();
+    </script>
+</body>
+</html>
